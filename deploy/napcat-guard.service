@@ -1,0 +1,7 @@
+[Unit]
+Description=NapCat login guard (circuit breaker, no auto-restart)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/www/napcatqq/deploy/login-guard.sh

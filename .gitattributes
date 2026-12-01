@@ -1,0 +1,11 @@
+# 本仓库的部署脚本要在 Linux 上直接执行，checkout 出 CRLF 会导致
+# "bad interpreter: /bin/bash^M"，因此强制 LF。
+* text=auto
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.tar binary

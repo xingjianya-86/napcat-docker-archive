@@ -1,0 +1,49 @@
+# NapCat 部署定义 —— 晚晚 876998406 @ liushu (192.168.0.2)
+#
+# 三个关键点，删掉任何一个都会重新踩坑：
+#
+# 1) hostname 必须固定。QQ 的设备名/指纹会带上 hostname，Docker 默认拿随机
+#    容器 ID 当主机名，重建一次腾讯就当成「新设备」，反复要求扫码验证。
+#    值必须避开 12 位 hex / docker / container / lxc 这几种形式，否则镜像
+#    entrypoint 会把它改写成 localhost（本值 DESKTOP-K7M2Q9X 不会被改写）。
+#
+# 2) cap_add SYS_ADMIN + 放开 seccomp + 放开 AppArmor。镜像 entrypoint.sh 的整套
+#    反检测（DMI 伪造 / mountinfo / cmdline / cgroup / hostname 归一）全部依赖
+#    mount --bind 与 sethostname，而：
+#      - 默认能力集没有 CAP_SYS_ADMIN        → hostname 归一失败
+#      - 默认 seccomp 拦 mount(2)            → 所有 bind 伪装失败
+#      - AppArmor docker-default deny mount  → 同样全部失败（实测 /tmp 上也失败）
+#    脚本里是 || true，所以失败完全静默，等于反检测空转——上一轮封号时实测
+#    hostname 仍是随机容器 ID、DMI 仍泄露真实主板型号 H81H3-CM。
+#    三者缺一不可。阶段 A 用 unconfined 验收；验收通过后建议换成收紧版
+#    seccomp-napcat.json（见 README「收紧 seccomp」）。
+#
+# 3) data 卷 = 登录态 + 设备指纹，绝不能删、绝不能换路径。
+#    容器可以 rm 重建（bind 卷不受影响），但 data 目录一旦清掉就是全新设备。
+
+services:
+  napcat:
+    image: mlikiowa/napcat-docker:v4.18.42 # tag 固定，禁止 latest（上游已删库，latest 已不存在）
+    container_name: napcat
+    hostname: DESKTOP-K7M2Q9X
+    restart: unless-stopped # 原为 always：崩溃自动拉起 = 连续登录尝试 = 风控触发器
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:unconfined # 只放开 seccomp 不够：默认 seccomp 拦 mount(2)
+      - apparmor:unconfined # 只放开 cap 也不够：docker-default 还 deny mount
+      # 三者缺一，entrypoint 的反检测就全是 || true 静默失败
+      # - seccomp:./seccomp-napcat.json
+    environment:
+      - TZ=Asia/Shanghai
+    ports:
+      # 与现状一致，本轮未做端口收敛（P4 另行处理）
+      - "3000:3000"
+      - "3001:3001"
+      - "6099:6099"
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /www/napcatqq/config:/app/napcat/config
+      - /www/napcatqq/plugins:/app/napcat/plugins
+      - /www/napcatqq/data/QQ:/app/.config/QQ
